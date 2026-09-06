@@ -1,0 +1,237 @@
+// Prisma Schema for PRIORA
+// SQLite for local dev, PostgreSQL-compatible for production
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id                    String    @id @default(cuid())
+  name                  String?
+  email                 String?   @unique
+  emailVerified         DateTime?
+  image                 String?
+  password              String?
+  timezone              String    @default("UTC")
+  preferredWorkStyle    String    @default("BALANCED")
+  preferredPriorityMode String    @default("BALANCED")
+  dailyAvailableMinutes Int       @default(240)
+  onboardingCompleted   Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  isDemo                Boolean   @default(false)
+
+  accounts           Account[]
+  sessions           Session[]
+  goals              Goal[]
+  projects           Project[]
+  tasks              Task[]
+  focusSessions      FocusSession[]
+  productivityEvents ProductivityEvent[]
+  aiInteractions     AIInteraction[]
+  notifications      Notification[]
+}
+
+model Goal {
+  id          String    @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  targetDate  DateTime?
+  status      String    @default("ACTIVE") // ACTIVE, COMPLETED, ARCHIVED, CANCELLED
+  progress    Float     @default(0)
+  color       String    @default("#6366f1")
+  isDemo      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects Project[]
+  tasks    Task[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  userId      String
+  goalId      String?
+  title       String
+  description String?
+  status      String    @default("ACTIVE") // ACTIVE, COMPLETED, ARCHIVED, CANCELLED
+  color       String    @default("#6366f1")
+  targetDate  DateTime?
+  isDemo      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal  Goal?  @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  tasks Task[]
+
+  @@index([userId])
+  @@index([goalId])
+  @@index([status])
+}
+
+model Task {
+  id               String    @id @default(cuid())
+  userId           String
+  projectId        String?
+  goalId           String?
+  title            String
+  description      String?
+  status           String    @default("TODO") // TODO, IN_PROGRESS, COMPLETED, CANCELLED
+  dueDate          DateTime?
+  estimatedMinutes Int       @default(30)
+  importance       Int       @default(3) // 1-5
+  impact           Int       @default(3) // 1-5
+  category         String    @default("GENERAL") // GENERAL, WORK, PERSONAL, LEARNING, HEALTH, CREATIVE
+  priorityScore    Float     @default(0)
+  priorityMode     String    @default("BALANCED")
+  priorityFactors  String?   // JSON string of priority breakdown
+  isDemo           Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  completedAt      DateTime?
+  startedAt        DateTime?
+  lastActivityAt   DateTime  @default(now())
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project            Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  goal               Goal?               @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  dependsOn          Dependency[]        @relation("DependsOn")
+  dependedOnBy       Dependency[]        @relation("DependedOnBy")
+  focusSessions      FocusSession[]
+  productivityEvents ProductivityEvent[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([dueDate])
+  @@index([priorityScore])
+  @@index([projectId])
+  @@index([goalId])
+}
+
+model Dependency {
+  id              String   @id @default(cuid())
+  taskId          String
+  dependsOnTaskId String
+  createdAt       DateTime @default(now())
+
+  task        Task @relation("DependsOn", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnTask Task @relation("DependedOnBy", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnTaskId])
+  @@index([taskId])
+  @@index([dependsOnTaskId])
+}
+
+model FocusSession {
+  id              String    @id @default(cuid())
+  userId          String
+  taskId          String?
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+  durationMinutes Int       @default(0)
+  targetMinutes   Int       @default(25)
+  completed       Boolean   @default(false)
+  interruptions   Int       @default(0)
+  mode            String    @default("POMODORO") // POMODORO, DEEP, CUSTOM
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([taskId])
+  @@index([startedAt])
+}
+
+model ProductivityEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  taskId    String?
+  type      String   // TASK_CREATED, TASK_STARTED, TASK_COMPLETED, TASK_RESCHEDULED, FOCUS_STARTED, FOCUS_COMPLETED, TASK_SKIPPED, TASK_CANCELLED
+  metadata  String?  // JSON string
+  createdAt DateTime @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([taskId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model AIInteraction {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // TASK_PARSE, ASSISTANT_CHAT, PLAN_EXPLAIN, WEEKLY_REVIEW
+  input     String
+  output    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  type      String    @default("INFO") // INFO, WARNING, URGENT, SUCCESS
+  read      Boolean   @default(false)
+  actionUrl String?
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+  @@index([createdAt])
+}
