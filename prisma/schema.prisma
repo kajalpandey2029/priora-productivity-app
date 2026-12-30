@@ -1,13 +1,14 @@
 // Prisma Schema for PRIORA
-// SQLite for local dev, PostgreSQL-compatible for production
+// PostgreSQL (Neon) for deployment
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Account {
